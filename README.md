@@ -1,53 +1,64 @@
 # Neosearch
 
-Interactive music genre discovery graph and 30-second audio preview explorer powered by a Fruchterman-Reingold spring layout and the public Deezer API.
+Interactive music genre discovery graph and 30-second audio preview explorer built with a Neo-Brutalist React + D3 frontend, a Python FastAPI/Streamlit backend, and the public Deezer API.
 
-Live web app: https://hizzui.github.io/Neosearch/
+Live app: https://hizzui.github.io/Neosearch/
 
-- `web/` — Static browser interface deployed to GitHub Pages (interactive SVG genre graph, album artwork, 30s MP3 audio dock, and live artist/track search with local catalog fallback).
-- `neosearch/graph.py` — Symmetric undirected graph loader (`data/genres.json`), deterministic force-directed layout, and dark Plotly renderer.
-- `neosearch/deezer.py` — Deezer `/search` client with deduplication, defensive null/error handling, and offline fallback tracks.
-- `neosearch/cache.py` — Thread-safe in-memory TTL cache (30-minute TTL for live Deezer lookups, 2-minute TTL for fallbacks without mislabeling source).
+- `frontend/` — React 19 + TypeScript + Vite + D3 + Tailwind Neo-Brutalist 3-column interface (`IngestionPanel`, draggable/zoomable `GraphPanel`, `DashboardPanel`, and `MusicPlayer` with 30s MP3 previews and Web Audio UI sound effects).
+- `neosearch/graph.py` — Symmetric undirected genre graph (`data/genres.json`), deterministic Fruchterman-Reingold spring layout, and Plotly renderer.
+- `neosearch/deezer.py` — Deezer `/search` client with deduplication, error/null handling, and offline fallback tracks.
+- `neosearch/cache.py` — Thread-safe in-memory TTL cache (30-minute TTL for live Deezer tracks, 2-minute TTL for fallback entries with accurate source tracking).
 - `api.py` — FastAPI service exposing `/health`, `/api/genres`, `/api/graph`, `/api/genre/{id}/tracks`, `/api/search`, `/api/cache/stats`, and `/api/cache/clear`.
-- `app.py` — Streamlit desktop/local UI backed by the same `neosearch` core package.
-- `scripts/build_catalog.py` — Generates `web/data/catalog.json` with precomputed graph coordinates and fresh Deezer preview URLs for all 16 genres.
-- `.github/workflows/` — Runs `pytest` on every push/PR (`ci.yml`) and refreshes Deezer preview URLs daily before deploying `web/` to GitHub Pages (`pages.yml`).
+- `app.py` — Alternative Streamlit UI backed by `neosearch`.
+- `scripts/build_catalog.py` — Refreshes `frontend/public/data/catalog.json` with graph coordinates and fresh Deezer preview URLs for all 16 genres.
+- `.github/workflows/` — Runs `pytest` on push/PR (`ci.yml`) and refreshes Deezer previews daily before building and deploying `frontend/` to GitHub Pages (`pages.yml`).
 
 ## Screenshots
 
-### Genre Graph & Audio Previews
-![Neosearch Genre Graph](./docs/screenshots/graph-overview.png)
+### Graph Explorer & Audio Preview Player
+![Neosearch Graph Overview](./docs/screenshots/graph-overview.png)
 
-### Connected Node Inspection & Audio Dock
+### Active Genre Selection & Connected Nodes
 ![Neosearch Genre Player](./docs/screenshots/genre-player.png)
 
 ## Usage
 
-### Python UI & REST API
+### Frontend (React / Vite)
 
 ```bash
 git clone https://github.com/hizzui/Neosearch.git
 cd Neosearch
-pip install -r requirements.txt
 
-# Run Streamlit UI
-streamlit run app.py
+# Refresh Deezer previews locally
+python scripts/build_catalog.py
 
-# Or run FastAPI service (http://127.0.0.1:8000/docs)
-uvicorn api:app --reload --port 8000
-
-# Run tests
-python -m pytest tests/ -v
+cd frontend
+npm install
+npm run dev
 ```
 
-### Static Web Explorer (GitHub Pages build)
+To point the frontend at a local FastAPI instance instead of the static catalog:
 
 ```bash
-python scripts/build_catalog.py
-python -m http.server 8080 --directory web
+VITE_API_URL=http://127.0.0.1:8000 npm run dev
+```
+
+### Python API, Streamlit & Tests
+
+```bash
+pip install -r requirements.txt
+
+# FastAPI server (http://127.0.0.1:8000/docs)
+uvicorn api:app --reload --port 8000
+
+# Streamlit UI
+streamlit run app.py
+
+# Unit & API tests
+python -m pytest tests/ -v
 ```
 
 ## Notes
 
-- Deezer signed preview URLs expire periodically; the daily scheduled GitHub Actions workflow (`pages.yml`, 08:00 UTC) regenerates `web/data/catalog.json` and redeploys Pages automatically.
-- Browser-side custom search uses Deezer's public JSONP endpoint and falls back to searching the preloaded 16-genre catalog if Deezer is blocked or unreachable.
+- Deezer signed MP3 preview URLs expire periodically; the daily GitHub Actions job (`pages.yml`, 08:00 UTC) refreshes `frontend/public/data/catalog.json` and redeploys GitHub Pages automatically.
+- `data/genres.json` is enforced as a symmetric undirected graph (16 genres, 32 edges) by `tests/test_neosearch.py`.
