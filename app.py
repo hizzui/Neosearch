@@ -10,7 +10,7 @@ import streamlit as st
 
 from neosearch.cache import track_cache
 from neosearch.deezer import DeezerClient, build_fallback_tracks
-from neosearch.graph import build_plotly_graph, get_genre_map, load_genres
+from neosearch.graph import build_plotly_graph, get_genre_map, get_neighbors, load_genres
 
 st.set_page_config(
     page_title="Neosearch",
@@ -18,22 +18,42 @@ st.set_page_config(
     layout="wide",
 )
 
-deezer_client = DeezerClient()
+
+@st.cache_resource
+def get_deezer_client() -> DeezerClient:
+    return DeezerClient()
 
 
-def fetch_tracks_for_genre(genre_id: str, genre_name: str, limit: int = 8) -> Tuple[List[Dict[str, Any]], str]:
-    cached = track_cache.get(genre_id)
+def fetch_tracks_for_genre(
+    genre_id: str,
+    genre_name: str,
+    limit: int = 8,
+) -> Tuple[List[Dict[str, Any]], str]:
+    cached = track_cache.get_entry(genre_id)
     if cached:
-        return cached[:limit], "cache"
+        tracks, cached_source = cached
+        return tracks[:limit], ("cache" if cached_source == "deezer" else cached_source)
 
-    tracks = deezer_client.search_tracks(genre_name, limit=20)
+    tracks = get_deezer_client().search_tracks(genre_name, limit=20)
     if tracks:
-        track_cache.set(genre_id, tracks)
+        track_cache.set(genre_id, tracks, source="deezer")
         return tracks[:limit], "deezer"
 
     fallback = build_fallback_tracks(genre_id, genre_name, limit=12)
-    track_cache.set(genre_id, fallback)
+    track_cache.set(genre_id, fallback, source="fallback", ttl_minutes=2)
     return fallback[:limit], "fallback"
+
+
+def fetch_tracks_for_query(query: str, limit: int = 8) -> Tuple[List[Dict[str, Any]], str]:
+    cache_key = f"q:{query.lower()}"
+    cached = track_cache.get_entry(cache_key)
+    if cached:
+        return cached[0][:limit], "cache"
+
+    tracks = get_deezer_client().search_tracks(query, limit=max(limit, 15))
+    if tracks:
+        track_cache.set(cache_key, tracks, source="deezer")
+    return tracks[:limit], "deezer"
 
 
 def main() -> None:
@@ -41,7 +61,7 @@ def main() -> None:
     genre_map = get_genre_map()
 
     with st.sidebar:
-        st.title("🎵 Neosearch")
+        st.title("Neosearch")
         st.caption("Explore genre connections and listen to 30-second track previews via the Deezer API.")
 
         selected_id = st.selectbox(
@@ -60,18 +80,15 @@ def main() -> None:
         st.divider()
         stats = track_cache.stats()
         st.caption(
-            f"TTL Cache: **{stats['cached_genres']}** genres ({stats['total_cached_tracks']} tracks cached)"
+            f"TTL Cache: **{stats['cached_genres']}** queries ({stats['total_cached_tracks']} tracks cached)"
         )
         if st.button("Clear Track Cache", use_container_width=True):
             track_cache.clear()
             st.rerun()
 
     active_genre = genre_map[selected_id]
-    neighbor_names = [
-        genre_map[nid]["name"]
-        for nid in active_genre.get("connections", [])
-        if nid in genre_map
-    ]
+    neighbor_ids = get_neighbors(genres, selected_id)
+    neighbor_names = [genre_map[nid]["name"] for nid in neighbor_ids if nid in genre_map]
 
     col_graph, col_player = st.columns([1.45, 1], gap="large")
 
@@ -94,9 +111,9 @@ def main() -> None:
 
     with col_player:
         if custom_query.strip():
-            st.subheader(f"Search Results: '{custom_query.strip()}'")
-            tracks = deezer_client.search_tracks(custom_query.strip(), limit=track_limit)
-            source_label = "deezer"
+            q = custom_query.strip()
+            st.subheader(f"Search Results: '{q}'")
+            tracks, source_label = fetch_tracks_for_query(q, limit=track_limit)
         else:
             st.subheader(f"{active_genre['name']} — Audio Previews")
             tracks, source_label = fetch_tracks_for_genre(
@@ -110,9 +127,14 @@ def main() -> None:
         else:
             for idx, track in enumerate(tracks, start=1):
                 with st.container(border=True):
-                    st.markdown(f"**{idx}. {track['title']}** — *{track['artist']}*")
-                    if track.get("album"):
-                        st.caption(f"Album: {track['album']}")
+                    c_art, c_info = st.columns([1, 4], vertical_alignment="center")
+                    with c_art:
+                        if track.get("cover_url"):
+                            st.image(track["cover_url"], use_container_width=True)
+                    with c_info:
+                        st.markdown(f"**{idx}. {track['title']}** — *{track['artist']}*")
+                        if track.get("album"):
+                            st.caption(f"Album: {track['album']}")
                     if track.get("preview_url"):
                         st.audio(track["preview_url"], format="audio/mp3")
 

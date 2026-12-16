@@ -6,7 +6,7 @@ Falls back to sample streamable tracks if the network or external API is unreach
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import requests
 
@@ -15,48 +15,86 @@ logger = logging.getLogger("neosearch.deezer")
 
 class DeezerClient:
     BASE_URL = "https://api.deezer.com"
-    TIMEOUT_SEC = 6
+    TIMEOUT_SEC = 8
+
+    def __init__(self, session: Optional[requests.Session] = None) -> None:
+        self._session = session or requests.Session()
+        self._session.headers.setdefault(
+            "User-Agent",
+            "Neosearch/1.1 (+https://github.com/hizzui/Neosearch)",
+        )
 
     def search_tracks(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
-        """Query Deezer `/search` and return normalized track records with preview URLs."""
+        """Query Deezer `/search` and return deduplicated track records with preview URLs."""
+        clean_query = query.strip()
+        if not clean_query or limit <= 0:
+            return []
+
         try:
-            resp = requests.get(
+            resp = self._session.get(
                 f"{self.BASE_URL}/search",
-                params={"q": query, "limit": max(limit, 25), "output": "json"},
+                params={"q": clean_query, "limit": max(limit * 2, 25), "output": "json"},
                 timeout=self.TIMEOUT_SEC,
             )
             if resp.status_code != 200:
-                logger.warning("Deezer API returned status %d for query=%s", resp.status_code, query)
+                logger.warning(
+                    "Deezer API returned status %d for query=%s",
+                    resp.status_code,
+                    clean_query,
+                )
                 return []
 
-            raw_items = resp.json().get("data", [])
+            payload = resp.json()
+            if not isinstance(payload, dict):
+                return []
+            if payload.get("error"):
+                logger.warning("Deezer API error for query=%s: %s", clean_query, payload["error"])
+                return []
+
+            raw_items = payload.get("data") or []
             tracks: List[Dict[str, Any]] = []
+            seen_keys = set()
 
             for item in raw_items:
+                if not isinstance(item, dict):
+                    continue
                 preview = item.get("preview")
                 if not preview:
                     continue
 
-                artist_name = item.get("artist", {}).get("name", "Unknown Artist")
-                album = item.get("album", {})
+                artist_obj = item.get("artist") or {}
+                album_obj = item.get("album") or {}
+                title = str(item.get("title") or "Untitled").strip()
+                artist_name = str(artist_obj.get("name") or "Unknown Artist").strip()
+
+                dedup_key = (title.lower(), artist_name.lower())
+                if dedup_key in seen_keys:
+                    continue
+                seen_keys.add(dedup_key)
+
+                raw_duration = item.get("duration")
+                raw_rank = item.get("rank")
                 tracks.append(
                     {
-                        "id": str(item.get("id")),
-                        "title": item.get("title", "Untitled"),
+                        "id": str(item.get("id") or f"{len(tracks)}"),
+                        "title": title,
                         "artist": artist_name,
-                        "album": album.get("title", ""),
-                        "cover_url": album.get("cover_medium", ""),
-                        "preview_url": preview,
-                        "duration_sec": int(item.get("duration", 30)),
-                        "rank": int(item.get("rank", 0)),
+                        "album": str(album_obj.get("title") or ""),
+                        "cover_url": str(
+                            album_obj.get("cover_medium") or album_obj.get("cover") or ""
+                        ),
+                        "preview_url": str(preview),
+                        "link": str(item.get("link") or ""),
+                        "duration_sec": int(raw_duration) if raw_duration is not None else 30,
+                        "rank": int(raw_rank) if raw_rank is not None else 0,
                     }
                 )
                 if len(tracks) >= limit:
                     break
 
             return tracks
-        except requests.RequestException as exc:
-            logger.warning("Deezer request failed for '%s': %s", query, exc)
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            logger.warning("Deezer request failed for '%s': %s", clean_query, exc)
             return []
 
 
@@ -73,8 +111,9 @@ def build_fallback_tracks(genre_id: str, genre_name: str, limit: int = 10) -> Li
             "preview_url": (
                 f"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-{(base_num + idx) % 16 + 1}.mp3"
             ),
+            "link": "",
             "duration_sec": 30,
             "rank": 50000 - (idx * 1500),
         }
-        for idx in range(limit)
+        for idx in range(max(0, limit))
     ]

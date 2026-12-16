@@ -9,8 +9,6 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import plotly.graph_objects as go
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 GENRES_PATH = BASE_DIR / "data" / "genres.json"
 
@@ -25,16 +23,31 @@ def get_genre_map(path: Path = GENRES_PATH) -> Dict[str, Dict[str, Any]]:
 
 
 def build_edges(genres: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
+    """Build deduplicated, valid undirected edges between existing genre IDs."""
+    valid_ids = {g["id"] for g in genres}
     seen = set()
     edges: List[Tuple[str, str]] = []
     for genre in genres:
         src = genre["id"]
         for dst in genre.get("connections", []):
+            if dst == src or dst not in valid_ids:
+                continue
             pair = tuple(sorted((src, dst)))
             if pair not in seen:
                 seen.add(pair)
                 edges.append((src, dst))
     return edges
+
+
+def get_neighbors(genres: List[Dict[str, Any]], genre_id: str) -> List[str]:
+    """Return symmetric direct neighbor IDs for `genre_id` preserving catalog order."""
+    neighbor_set = set()
+    for u, v in build_edges(genres):
+        if u == genre_id:
+            neighbor_set.add(v)
+        elif v == genre_id:
+            neighbor_set.add(u)
+    return [g["id"] for g in genres if g["id"] in neighbor_set]
 
 
 def compute_force_layout(
@@ -52,7 +65,6 @@ def compute_force_layout(
     ids = [g["id"] for g in genres]
     edges = build_edges(genres)
 
-    # Start nodes evenly around a circle
     pos: Dict[str, List[float]] = {}
     for idx, gid in enumerate(ids):
         angle = (2.0 * math.pi * idx) / n
@@ -64,7 +76,6 @@ def compute_force_layout(
     for _ in range(iterations):
         disp = {gid: [0.0, 0.0] for gid in ids}
 
-        # Repulsive forces between all node pairs
         for i in range(n):
             u = ids[i]
             for j in range(i + 1, n):
@@ -79,7 +90,6 @@ def compute_force_layout(
                 disp[v][0] -= ux
                 disp[v][1] -= uy
 
-        # Attractive forces along connected genre edges
         for u, v in edges:
             if u not in pos or v not in pos:
                 continue
@@ -93,7 +103,6 @@ def compute_force_layout(
             disp[v][0] += ux
             disp[v][1] += uy
 
-        # Apply bounded displacement
         for gid in ids:
             dx, dy = disp[gid]
             dist = max(0.01, math.hypot(dx, dy))
@@ -109,12 +118,13 @@ def compute_force_layout(
 def build_plotly_graph(
     genres: List[Dict[str, Any]],
     selected_id: Optional[str] = None,
-) -> go.Figure:
+) -> Any:
     """Render an interactive dark-themed Plotly network graph of genre relationships."""
+    import plotly.graph_objects as go
+
     coords = compute_force_layout(genres)
     edges = build_edges(genres)
-    genre_map = {g["id"]: g for g in genres}
-    selected_neighbors = set(genre_map.get(selected_id, {}).get("connections", []))
+    selected_neighbors = set(get_neighbors(genres, selected_id)) if selected_id else set()
 
     edge_x: List[Optional[float]] = []
     edge_y: List[Optional[float]] = []
@@ -135,7 +145,6 @@ def build_plotly_graph(
 
     fig = go.Figure()
 
-    # Background edges
     fig.add_trace(
         go.Scatter(
             x=edge_x,
@@ -147,7 +156,6 @@ def build_plotly_graph(
         )
     )
 
-    # Highlighted edges connected to active genre
     if highlight_x:
         fig.add_trace(
             go.Scatter(
@@ -168,18 +176,18 @@ def build_plotly_graph(
         node_y.append(y)
         node_text.append(g["name"])
 
-        degree = len(g.get("connections", []))
+        degree = len(get_neighbors(genres, gid))
         node_hover.append(
             f"<b>{g['name']}</b><br>Popularity: {g['popularity']}/10<br>Connections: {degree}"
         )
         node_sizes.append(18 + g["popularity"] * 3)
 
         if gid == selected_id:
-            node_colors.append("#FACC15")  # Active node (Yellow)
+            node_colors.append("#FACC15")
         elif gid in selected_neighbors:
-            node_colors.append("#38BDF8")  # Direct neighbor (Cyan)
+            node_colors.append("#38BDF8")
         else:
-            node_colors.append("#A855F7")  # Standard node (Purple)
+            node_colors.append("#A855F7")
 
     fig.add_trace(
         go.Scatter(
