@@ -24,6 +24,7 @@ export interface RecommendationItem {
   reason: string;
   source: string;
   cover_url: string;
+  artist_picture: string;
   preview_url: string;
   duration_sec: number;
   rank: number;
@@ -410,6 +411,7 @@ class HybridDiscoverClient {
         reason,
         source,
         cover_url: String(track.cover_url || ''),
+        artist_picture: String(track.artist_picture || ''),
         preview_url: String(track.preview_url || ''),
         duration_sec: typeof track.duration_sec === 'number' ? track.duration_sec : 30,
         rank,
@@ -612,6 +614,53 @@ class HybridDiscoverClient {
   resetLocalQueue(): void {
     saveLocalState({ decisions: {}, blockedArtists: {} });
   }
+}
+
+export function buildStreamingLinks(item: RecommendationItem): {
+  spotify: string;
+  youtube: string;
+  apple: string;
+  deezer: string;
+} {
+  const q = encodeURIComponent(`${item.artist} ${item.title}`);
+  return {
+    spotify: `https://open.spotify.com/search/${q}`,
+    youtube: `https://www.youtube.com/results?search_query=${q}`,
+    apple: `https://music.apple.com/us/search?term=${q}`,
+    deezer: item.link || `https://www.deezer.com/search/${q}`,
+  };
+}
+
+export function findSimilarItems(
+  seed: RecommendationItem,
+  allItems: RecommendationItem[],
+  limit = 12,
+): { similar: RecommendationItem[]; linkedGenres: Genre[] } {
+  const seedGenre = GENRES.find((g) => g.id === seed.genre_id);
+  const neighborIds = new Set(seedGenre?.connections || []);
+  const linkedGenres = GENRES.filter((g) => neighborIds.has(g.id));
+
+  const scored: Array<{ weight: number; item: RecommendationItem }> = [];
+  for (const item of allItems) {
+    if (item.id === seed.id) continue;
+    if (item.status === 'rejected' || item.status === 'blocked') continue;
+
+    let affinity = 0;
+    if (item.artist_key === seed.artist_key) affinity += 40;
+    if (item.genre_id === seed.genre_id) affinity += 28;
+    else if (neighborIds.has(item.genre_id)) affinity += 24;
+    else continue;
+
+    // Prefer pending tracks for discovery, while still surfacing great neighbors
+    const pendingBonus = item.status === 'pending' ? 12 : 0;
+    scored.push({ weight: affinity + pendingBonus + item.score, item });
+  }
+
+  scored.sort((a, b) => b.weight - a.weight);
+  return {
+    similar: scored.slice(0, limit).map((s) => s.item),
+    linkedGenres,
+  };
 }
 
 export const discoverClient = new HybridDiscoverClient();

@@ -79,9 +79,19 @@ class DeezerClient:
                         "id": str(item.get("id") or f"{len(tracks)}"),
                         "title": title,
                         "artist": artist_name,
+                        "artist_id": str(artist_obj.get("id") or ""),
+                        "artist_picture": str(
+                            artist_obj.get("picture_big")
+                            or artist_obj.get("picture_medium")
+                            or artist_obj.get("picture")
+                            or ""
+                        ),
                         "album": str(album_obj.get("title") or ""),
                         "cover_url": str(
-                            album_obj.get("cover_medium") or album_obj.get("cover") or ""
+                            album_obj.get("cover_big")
+                            or album_obj.get("cover_medium")
+                            or album_obj.get("cover")
+                            or ""
                         ),
                         "preview_url": str(preview),
                         "link": str(item.get("link") or ""),
@@ -106,6 +116,8 @@ def build_fallback_tracks(genre_id: str, genre_name: str, limit: int = 10) -> Li
             "id": f"demo-{genre_id}-{idx}",
             "title": f"{genre_name} Session #{idx + 1}",
             "artist": f"{genre_name} Collective",
+            "artist_id": "",
+            "artist_picture": "",
             "album": "Offline Discovery Mix",
             "cover_url": "",
             "preview_url": (

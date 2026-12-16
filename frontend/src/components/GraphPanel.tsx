@@ -19,13 +19,19 @@ interface SimLink extends d3.SimulationLinkDatum<SimNode> {
 
 interface GraphPanelProps {
   selectedId?: string | null;
+  approvedGenreIds?: Set<string>;
   onSelect?: (id: string) => void;
 }
 
-export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) => {
+export const GraphPanel: React.FC<GraphPanelProps> = ({
+  selectedId,
+  approvedGenreIds,
+  onSelect,
+}) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<string | null | undefined>(selectedId);
+  const approvedRef = useRef<Set<string>>(approvedGenreIds || new Set());
   const onSelectRef = useRef<((id: string) => void) | undefined>(onSelect);
   const nodeRectsRef = useRef<d3.Selection<SVGRectElement, SimNode, SVGGElement, unknown> | null>(null);
   const linkLinesRef = useRef<d3.Selection<SVGLineElement, SimLink, SVGGElement, unknown> | null>(null);
@@ -34,6 +40,7 @@ export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) 
   const [links, setLinks] = useState<SimLink[]>([]);
 
   selectedIdRef.current = selectedId;
+  approvedRef.current = approvedGenreIds || new Set();
   onSelectRef.current = onSelect;
 
   useEffect(() => {
@@ -184,7 +191,11 @@ export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) 
         const cur = selectedIdRef.current;
         const isSelected = cur === d.id;
         const isNeighbor = Boolean(cur && d.connections.includes(cur));
-        d3.select(this).attr('fill', isSelected ? '#FF00FF' : isNeighbor ? '#CCFF00' : '#FFFFFF');
+        const isApproved = approvedRef.current.has(d.id);
+        d3.select(this).attr(
+          'fill',
+          isSelected ? '#FF00FF' : isNeighbor ? '#CCFF00' : isApproved ? '#FF6600' : '#FFFFFF',
+        );
       });
 
     nodeRectsRef.current = nodeRects;
@@ -206,6 +217,7 @@ export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) 
         .attr('fill', (d) => {
           if (curId === d.id) return '#FF00FF';
           if (curId && d.connections.includes(curId)) return '#CCFF00';
+          if (approvedRef.current.has(d.id)) return '#FF6600';
           return '#FFFFFF';
         })
         .style('filter', (d) =>
@@ -253,6 +265,20 @@ export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) 
       .attr('y2', (d) => (d.target as SimNode).y);
     nodeGroups.attr('transform', (d) => `translate(${d.x},${d.y})`);
 
+    // Auto-fit initial viewport so peripheral nodes are never clipped
+    const xs = simNodes.map((n) => n.x);
+    const ys = simNodes.map((n) => n.y);
+    const minX = Math.min(...xs) - 85;
+    const maxX = Math.max(...xs) + 85;
+    const minY = Math.min(...ys) - 60;
+    const maxY = Math.max(...ys) + 60;
+    const bw = Math.max(1, maxX - minX);
+    const bh = Math.max(1, maxY - minY);
+    const fitScale = Math.min(0.95, Math.max(0.55, Math.min((width - 40) / bw, (height - 40) / bh)));
+    const tx = width / 2 - ((minX + maxX) / 2) * fitScale;
+    const ty = height / 2 - ((minY + maxY) / 2) * fitScale;
+    svg.call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(fitScale));
+
     return () => {
       simulation.stop();
     };
@@ -268,6 +294,7 @@ export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) 
       .attr('fill', (d) => {
         if (selectedId === d.id) return '#FF00FF';
         if (selectedId && d.connections.includes(selectedId)) return '#CCFF00';
+        if (approvedRef.current.has(d.id)) return '#FF6600';
         return '#FFFFFF';
       })
       .style('filter', (d) =>
@@ -292,7 +319,7 @@ export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) 
         const t = typeof d.target === 'string' ? d.target : d.target.id;
         return selectedId && (s === selectedId || t === selectedId) ? 0.95 : 0.25;
       });
-  }, [selectedId]);
+  }, [selectedId, approvedGenreIds]);
 
   const selectedNode = nodes.find((n) => n.id === selectedId);
 
@@ -300,10 +327,11 @@ export const GraphPanel: React.FC<GraphPanelProps> = ({ selectedId, onSelect }) 
     <div className="h-full w-full flex flex-col bg-brutal-gray overflow-hidden">
       <div className="p-6 bg-brutal-black text-brutal-white">
         <h2 className="text-4xl leading-none">GRAPHIC MAP</h2>
-        <div className="flex items-center gap-4 mt-2 font-mono text-xs opacity-80">
+        <div className="flex items-center gap-3 mt-2 font-mono text-xs opacity-80 flex-wrap">
           <span>ACTIVE: PINK</span>
           <span>CONNECTED: LIME</span>
-          <span>DRAG / ZOOM / CLICK</span>
+          <span>APPROVED: ORANGE</span>
+          <span>DRAG / ZOOM</span>
         </div>
       </div>
 

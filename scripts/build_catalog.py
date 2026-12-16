@@ -23,7 +23,7 @@ from neosearch.graph import build_edges, compute_force_layout, get_neighbors, lo
 OUT_PATH = BASE_DIR / "frontend" / "public" / "data" / "catalog.json"
 
 
-def build_catalog(tracks_per_genre: int = 8) -> dict:
+def build_catalog(tracks_per_genre: int = 10) -> dict:
     genres = load_genres()
     coords = compute_force_layout(genres)
     edges = build_edges(genres)

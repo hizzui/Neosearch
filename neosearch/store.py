@@ -51,6 +51,7 @@ class DiscoverStore:
                     reason TEXT DEFAULT '',
                     source TEXT NOT NULL DEFAULT 'deezer',
                     cover_url TEXT DEFAULT '',
+                    artist_picture TEXT DEFAULT '',
                     preview_url TEXT DEFAULT '',
                     duration_sec INTEGER DEFAULT 30,
                     rank INTEGER DEFAULT 0,
@@ -75,6 +76,9 @@ class DiscoverStore:
                 );
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(recommendations)").fetchall()}
+            if "artist_picture" not in cols:
+                conn.execute("ALTER TABLE recommendations ADD COLUMN artist_picture TEXT DEFAULT ''")
             conn.commit()
 
     def is_artist_blocked(self, artist: str) -> bool:
@@ -131,14 +135,15 @@ class DiscoverStore:
                         conn.execute(
                             """
                             UPDATE recommendations
-                            SET score = ?, reason = ?, cover_url = ?, preview_url = ?,
-                                link = ?, rank = ?
+                            SET score = ?, reason = ?, cover_url = ?, artist_picture = ?,
+                                preview_url = ?, link = ?, rank = ?
                             WHERE id = ?
                             """,
                             (
                                 int(item.get("score", 70)),
                                 str(item.get("reason") or ""),
                                 str(item.get("cover_url") or ""),
+                                str(item.get("artist_picture") or ""),
                                 str(item.get("preview_url") or ""),
                                 str(item.get("link") or ""),
                                 int(item.get("rank", 0)),
@@ -151,10 +156,10 @@ class DiscoverStore:
                     """
                     INSERT INTO recommendations (
                         id, title, artist, artist_key, album, genre_id, genre_name,
-                        score, reason, source, cover_url, preview_url, duration_sec,
+                        score, reason, source, cover_url, artist_picture, preview_url, duration_sec,
                         rank, link, status, reject_reason, target_status, target_message,
                         created_at, decided_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', 'none', '', ?, '')
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', 'none', '', ?, '')
                     """,
                     (
                         rec_id,
@@ -168,6 +173,7 @@ class DiscoverStore:
                         str(item.get("reason") or ""),
                         str(item.get("source") or "deezer"),
                         str(item.get("cover_url") or ""),
+                        str(item.get("artist_picture") or ""),
                         str(item.get("preview_url") or ""),
                         int(item.get("duration_sec", 30)),
                         int(item.get("rank", 0)),

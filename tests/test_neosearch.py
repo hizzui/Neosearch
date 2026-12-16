@@ -239,6 +239,11 @@ def test_fastapi_endpoints_and_discover_queue(
     assert dec.status_code == 200
     assert dec.json()["item"]["status"] == "approved"
 
+    sim = client.get(f"/api/discover/{first_id}/similar?limit=5")
+    assert sim.status_code == 200
+    assert "similar" in sim.json()
+    assert len(sim.json()["neighbor_genre_ids"]) > 0
+
     exp_m3u = client.get("/api/discover/export?format=m3u&status=approved")
     assert exp_m3u.status_code == 200
     assert "#EXTM3U" in exp_m3u.text

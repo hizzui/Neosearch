@@ -139,6 +139,7 @@ def _scan_graph_genres(
                     "reason": reason,
                     "source": src,
                     "cover_url": t.get("cover_url", ""),
+                    "artist_picture": t.get("artist_picture", ""),
                     "preview_url": t.get("preview_url", ""),
                     "duration_sec": t.get("duration_sec", 30),
                     "rank": t.get("rank", 0),
@@ -313,6 +314,7 @@ def run_discover_scan(req: ScanRequest) -> Dict[str, Any]:
                     "reason": reason,
                     "source": "lastfm",
                     "cover_url": t.get("cover_url", ""),
+                    "artist_picture": t.get("artist_picture", ""),
                     "preview_url": t.get("preview_url", ""),
                     "duration_sec": t.get("duration_sec", 30),
                     "rank": t.get("rank", 0),
@@ -408,6 +410,41 @@ def run_discover_scan(req: ScanRequest) -> Dict[str, Any]:
         "mode": req.mode,
         "inserted": inserted,
         "counts": store.get_counts(),
+    }
+
+
+@app.get("/api/discover/{rec_id}/similar")
+def get_similar_recommendations(
+    rec_id: str,
+    limit: int = Query(default=8, ge=1, le=24),
+) -> Dict[str, Any]:
+    seed = store.get_recommendation(rec_id)
+    if not seed:
+        raise HTTPException(status_code=404, detail=f"Recommendation '{rec_id}' not found.")
+
+    genres = load_genres()
+    neighbor_ids = set(get_neighbors(genres, seed["genre_id"]))
+    all_items = store.list_recommendations(status="all", limit=400)
+    scored: List[tuple[int, Dict[str, Any]]] = []
+    for item in all_items:
+        if item["id"] == seed["id"] or item["status"] in ("rejected", "blocked"):
+            continue
+        affinity = 0
+        if item["artist_key"] == seed["artist_key"]:
+            affinity += 35
+        if item["genre_id"] == seed["genre_id"]:
+            affinity += 30
+        elif item["genre_id"] in neighbor_ids:
+            affinity += 22
+        if affinity == 0:
+            continue
+        scored.append((affinity + item["score"], item))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return {
+        "seed": seed,
+        "neighbor_genre_ids": list(neighbor_ids),
+        "similar": [item for _, item in scored[:limit]],
     }
 
 
