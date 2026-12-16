@@ -10,7 +10,7 @@ import {
   X,
   FastForward,
   Ban,
-  Network,
+  Tag,
   ArrowRight,
   Music,
   ExternalLink,
@@ -33,7 +33,6 @@ interface DigarrDashboardProps {
   loading: boolean;
   onDecide: (item: RecommendationItem, action: DiscoverAction, reason?: string) => Promise<void>;
   onOpenDiscover: (genreId?: string) => void;
-  onOpenGraph: (genreId: string) => void;
 }
 
 function scoreColor(score: number): string {
@@ -48,7 +47,6 @@ export const DigarrDashboard: React.FC<DigarrDashboardProps> = ({
   loading,
   onDecide,
   onOpenDiscover,
-  onOpenGraph,
 }) => {
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [pinnedHeroId, setPinnedHeroId] = useState<string | null>(null);
@@ -370,15 +368,15 @@ export const DigarrDashboard: React.FC<DigarrDashboardProps> = ({
                 {/* RIGHT HALF: Tags + Editorial Blurb + Streaming Links + Inline Player + Discover Similar + Reject/Skip/Approve */}
                 <div className="lg:col-span-6 p-5 sm:p-6 flex flex-col gap-4 justify-between bg-brutal-white">
                   <div className="flex flex-col gap-3.5">
-                    {/* Genre Tags (clickable -> Graph / Discover) */}
+                    {/* Genre Tags (clickable -> Discover filtered by genre) */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => onOpenGraph(heroItem.genre_id)}
+                        onClick={() => onOpenDiscover(heroItem.genre_id)}
                         className="border-3 border-brutal-black bg-brutal-black text-brutal-lime px-2.5 py-1 font-mono text-[11px] font-bold uppercase flex items-center gap-1 cursor-pointer hover:bg-brutal-pink hover:text-brutal-white"
-                        title="Inspect genre in D3 Graph"
+                        title={`Browse ${heroItem.genre_name} in Discover`}
                       >
-                        <Network size={12} /> {heroItem.genre_name}
+                        <Tag size={12} /> {heroItem.genre_name}
                       </button>
                       {heroProfile?.tags.slice(1).map((tag) => (
                         <span
@@ -631,7 +629,7 @@ export const DigarrDashboard: React.FC<DigarrDashboardProps> = ({
               <div>
                 <h3 className="text-lg">NO DECISIONS YET — APPROVE YOUR FIRST PICK ABOVE</h3>
                 <p className="font-mono text-xs opacity-75 mt-1">
-                  Every approved track saves here, boosts connected genres in the D3 graph, and unlocks tailored similar picks below.
+                  Every approved track saves here, boosts related genres, and unlocks tailored similar picks below.
                 </p>
               </div>
               {heroItem && (
@@ -725,17 +723,17 @@ export const DigarrDashboard: React.FC<DigarrDashboardProps> = ({
                 </h2>
               </div>
 
-              {/* Linked Genre Graph Bridges */}
+              {/* Linked Related Genres */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] uppercase opacity-75">LINKED GENRES:</span>
+                <span className="font-mono text-[10px] uppercase opacity-75">RELATED GENRES:</span>
                 {linkedGenres.map((g) => (
                   <button
                     key={g.id}
                     type="button"
-                    onClick={() => onOpenGraph(g.id)}
+                    onClick={() => onOpenDiscover(g.id)}
                     className="border-2 border-brutal-lime bg-brutal-black hover:bg-brutal-lime hover:text-brutal-black text-brutal-lime px-2.5 py-1 font-mono text-[11px] font-bold uppercase flex items-center gap-1 cursor-pointer transition-colors"
                   >
-                    <Network size={11} /> {g.name}
+                    <Tag size={11} /> {g.name}
                   </button>
                 ))}
               </div>
@@ -756,7 +754,7 @@ export const DigarrDashboard: React.FC<DigarrDashboardProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onOpenGraph(track.genre_id)}
+                        onClick={() => onOpenDiscover(track.genre_id)}
                         className="hover:text-brutal-pink cursor-pointer truncate"
                       >
                         {track.genre_name}

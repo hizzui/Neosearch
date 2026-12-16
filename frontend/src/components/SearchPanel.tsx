@@ -6,7 +6,7 @@ import {
   Check,
   X,
   Sparkles,
-  Network,
+  Tag,
   Music,
   Wand2,
 } from 'lucide-react';
@@ -25,7 +25,7 @@ interface SearchPanelProps {
   integrations: IntegrationsStatus;
   onDecide: (item: RecommendationItem, action: DiscoverAction, reason?: string) => Promise<void>;
   onMoodScan: (mood: string) => Promise<void>;
-  onOpenGraph: (genreId: string) => void;
+  onOpenGenre: (genreId: string) => void;
 }
 
 const MOOD_PRESETS = [
@@ -44,7 +44,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   integrations,
   onDecide,
   onMoodScan,
-  onOpenGraph,
+  onOpenGenre,
 }) => {
   const [query, setQuery] = useState('');
   const [selectedSimilarSeed, setSelectedSimilarSeed] = useState<RecommendationItem | null>(null);
@@ -135,7 +135,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           <div>
             <h1 className="text-4xl leading-none">SEARCH &amp; SIMILAR FINDER</h1>
             <p className="font-mono text-xs font-bold uppercase opacity-70 mt-1">
-              SEARCH ANY TRACK, ARTIST, OR GENRE — THEN DIG SIMILAR TRACKS ACROSS THE GRAPH
+              SEARCH ANY TRACK, ARTIST, OR GENRE — THEN FIND SIMILAR TRACKS &amp; RELATED GENRES
             </p>
           </div>
           <span className="border-3 border-brutal-black bg-brutal-white px-3 py-1 font-mono text-xs font-bold uppercase">
@@ -223,7 +223,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                   <button
                     key={g.id}
                     type="button"
-                    onClick={() => onOpenGraph(g.id)}
+                    onClick={() => onOpenGenre(g.id)}
                     className="border-2 border-brutal-lime px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-brutal-lime hover:bg-brutal-lime hover:text-brutal-black cursor-pointer"
                   >
                     ↔ {g.name}
@@ -287,10 +287,10 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
               <button
                 key={g.id}
                 type="button"
-                onClick={() => onOpenGraph(g.id)}
+                onClick={() => onOpenGenre(g.id)}
                 className="border-3 border-brutal-black bg-brutal-white hover:bg-brutal-lime px-3 py-1 font-mono text-xs font-bold uppercase flex items-center gap-1.5 shadow-[3px_3px_0px_0px_#000] cursor-pointer"
               >
-                <Network size={12} /> {g.name}
+                <Tag size={12} /> {g.name}
               </button>
             ))}
           </div>
@@ -338,7 +338,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onOpenGraph(item.genre_id)}
+                        onClick={() => onOpenGenre(item.genre_id)}
                         className="font-mono text-[10px] font-bold uppercase hover:text-brutal-pink truncate cursor-pointer"
                       >
                         {item.genre_name}

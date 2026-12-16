@@ -1,10 +1,9 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   LayoutDashboard,
   Compass,
   Search,
   ListMusic,
-  Network,
   Plug,
   RefreshCw,
 } from 'lucide-react';
@@ -12,11 +11,7 @@ import { DigarrDashboard } from './components/DigarrDashboard';
 import { DiscoverQueuePanel } from './components/DiscoverQueuePanel';
 import { SearchPanel } from './components/SearchPanel';
 import { PlaylistsPanel } from './components/PlaylistsPanel';
-import { IngestionPanel } from './components/IngestionPanel';
-import { GraphPanel } from './components/GraphPanel';
-import { DashboardPanel } from './components/DashboardPanel';
 import { ConnectionsModal } from './components/ConnectionsModal';
-import { GENRES } from './data/genres';
 import {
   discoverClient,
   type BlockedArtist,
@@ -27,25 +22,13 @@ import {
 } from './lib/discoverStore';
 import { cn } from './lib/utils';
 
-const VALID_IDS = new Set(GENRES.map((g) => g.id));
-
-type WorkspaceTab = 'dashboard' | 'discover' | 'search' | 'playlists' | 'graph';
+type WorkspaceTab = 'dashboard' | 'discover' | 'search' | 'playlists';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
   const [discoverGenreFilter, setDiscoverGenreFilter] = useState<string>('all');
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [globalScanning, setGlobalScanning] = useState(false);
-
-  const [selectedGenreId, setSelectedGenreId] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('selectedGenreId');
-      if (saved && VALID_IDS.has(saved)) return saved;
-    } catch {
-      // ignore storage errors
-    }
-    return '0';
-  });
 
   const [queueItems, setQueueItems] = useState<RecommendationItem[]>([]);
   const [queueCounts, setQueueCounts] = useState<QueueCounts>({
@@ -82,26 +65,6 @@ export default function App() {
     refreshQueue();
   }, [refreshQueue]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('selectedGenreId', selectedGenreId);
-    } catch {
-      // ignore storage errors
-    }
-  }, [selectedGenreId]);
-
-  const approvedGenreIds = useMemo(
-    () => new Set(queueItems.filter((i) => i.status === 'approved').map((i) => i.genre_id)),
-    [queueItems],
-  );
-
-  const handleOpenInGraph = (genreId: string) => {
-    if (VALID_IDS.has(genreId)) {
-      setSelectedGenreId(genreId);
-    }
-    setActiveTab('graph');
-  };
-
   const handleOpenDiscover = (genreId?: string) => {
     setDiscoverGenreFilter(genreId || 'all');
     setActiveTab('discover');
@@ -110,15 +73,6 @@ export default function App() {
   const handleDecide = async (item: RecommendationItem, action: DiscoverAction, reason = '') => {
     await discoverClient.decide(item, action, reason);
     await refreshQueue();
-  };
-
-  const handleBulkDecide = async (
-    action: 'approve_above' | 'reject_below',
-    threshold: number,
-  ): Promise<number> => {
-    const affected = await discoverClient.bulkDecide(queueItems, action, threshold);
-    await refreshQueue();
-    return affected;
   };
 
   const handleUnblockArtist = async (artistName: string) => {
@@ -148,11 +102,6 @@ export default function App() {
     return res.message;
   };
 
-  const handleResetLocal = async () => {
-    discoverClient.resetLocalQueue();
-    await refreshQueue();
-  };
-
   const navTabs: Array<{
     id: WorkspaceTab;
     label: string;
@@ -163,14 +112,13 @@ export default function App() {
     { id: 'discover', label: 'DISCOVER', icon: Compass, badge: queueCounts.pending },
     { id: 'search', label: 'SEARCH', icon: Search },
     { id: 'playlists', label: 'PLAYLISTS', icon: ListMusic, badge: queueCounts.approved || undefined },
-    { id: 'graph', label: 'GRAPH', icon: Network },
   ];
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-brutal-paper selection:bg-brutal-lime selection:text-brutal-black">
-      {/* Unified Digarr x Neo-Brutalist Top Navigation Bar */}
-      <header className="h-14 shrink-0 bg-brutal-black text-brutal-white border-b-4 border-brutal-black px-3 sm:px-4 flex items-center justify-between gap-2 z-40">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      {/* Clean Digarr x Neo-Brutalist Top Navigation Bar */}
+      <header className="h-14 shrink-0 bg-brutal-black text-brutal-white border-b-4 border-brutal-black px-3 sm:px-5 flex items-center justify-between gap-2 z-40">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
@@ -181,7 +129,7 @@ export default function App() {
             </span>
           </button>
 
-          <nav className="flex items-center gap-1 overflow-x-auto">
+          <nav className="flex items-center gap-1.5 overflow-x-auto">
             {navTabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -189,16 +137,19 @@ export default function App() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    if (tab.id === 'discover') setDiscoverGenreFilter('all');
+                    setActiveTab(tab.id);
+                  }}
                   className={cn(
-                    'px-2.5 py-1.5 border-2 font-mono text-[11px] font-bold uppercase flex items-center gap-1.5 cursor-pointer transition-colors shrink-0',
+                    'px-3 py-1.5 border-2 font-mono text-[11px] font-bold uppercase flex items-center gap-1.5 cursor-pointer transition-colors shrink-0',
                     active
                       ? 'bg-brutal-lime text-brutal-black border-brutal-lime'
                       : 'bg-brutal-black text-brutal-white border-transparent hover:border-brutal-white/60',
                   )}
                 >
                   <Icon size={13} />
-                  <span className="hidden md:inline">{tab.label}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
                   {typeof tab.badge === 'number' && (
                     <span
                       className={cn(
@@ -256,7 +207,6 @@ export default function App() {
             loading={queueLoading}
             onDecide={handleDecide}
             onOpenDiscover={handleOpenDiscover}
-            onOpenGraph={handleOpenInGraph}
           />
         )}
 
@@ -269,12 +219,9 @@ export default function App() {
             loading={queueLoading}
             initialGenreFilter={discoverGenreFilter}
             onDecide={handleDecide}
-            onBulkDecide={handleBulkDecide}
             onUnblockArtist={handleUnblockArtist}
             onRunScan={handleRunScan}
             onSendToLidarr={handleSendToLidarr}
-            onResetLocal={handleResetLocal}
-            onOpenInGraph={handleOpenInGraph}
           />
         )}
 
@@ -284,39 +231,12 @@ export default function App() {
             integrations={integrations}
             onDecide={handleDecide}
             onMoodScan={(mood) => handleSpecialScan('mood', mood)}
-            onOpenGraph={handleOpenInGraph}
+            onOpenGenre={handleOpenDiscover}
           />
         )}
 
         {activeTab === 'playlists' && (
           <PlaylistsPanel items={queueItems} onDecide={handleDecide} />
-        )}
-
-        {activeTab === 'graph' && (
-          <div className="h-full w-full flex overflow-hidden">
-            {/* Left Section: Data Ingestion */}
-            <section className="w-[24%] min-w-[260px] h-full hidden lg:flex border-r-4 border-brutal-black overflow-hidden">
-              <IngestionPanel onGenreClick={setSelectedGenreId} />
-            </section>
-
-            {/* Center Section: Graph Database (synced with Approved genres) */}
-            <section className="flex-1 min-w-[440px] h-full border-r-4 border-brutal-black overflow-hidden">
-              <GraphPanel
-                selectedId={selectedGenreId}
-                approvedGenreIds={approvedGenreIds}
-                onSelect={setSelectedGenreId}
-              />
-            </section>
-
-            {/* Right Section: User Interface */}
-            <section className="w-[36%] min-w-[360px] h-full overflow-hidden">
-              <DashboardPanel
-                selectedId={selectedGenreId}
-                onSelect={setSelectedGenreId}
-                onOpenDiscoverQueue={handleOpenDiscover}
-              />
-            </section>
-          </div>
         )}
       </main>
 
