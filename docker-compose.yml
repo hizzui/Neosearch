@@ -1,0 +1,14 @@
+services:
+  neosearch:
+    build: .
+    container_name: neosearch
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - neosearch-data:/app/data
+
+volumes:
+  neosearch-data:

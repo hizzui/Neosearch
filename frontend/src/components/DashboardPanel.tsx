@@ -10,9 +10,14 @@ import { playClickSound, playTransitionSound, enableAudio } from '../lib/audioEf
 interface DashboardPanelProps {
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  onOpenDiscoverQueue?: (genreId: string) => void;
 }
 
-export const DashboardPanel: React.FC<DashboardPanelProps> = ({ selectedId, onSelect }) => {
+export const DashboardPanel: React.FC<DashboardPanelProps> = ({
+  selectedId,
+  onSelect,
+  onOpenDiscoverQueue,
+}) => {
   const [search, setSearch] = useState('');
   const [genres, setGenres] = useState<Genre[]>(DEFAULT_GENRES);
   const [prevSelectedId, setPrevSelectedId] = useState<string | null>(null);
@@ -100,14 +105,25 @@ export const DashboardPanel: React.FC<DashboardPanelProps> = ({ selectedId, onSe
           <Search className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
-        {/* Explore Hop Button */}
-        <button
-          type="button"
-          onClick={handleExploreHop}
-          className="brutal-btn bg-brutal-lime text-brutal-black text-xl py-3.5 flex items-center justify-center gap-3 cursor-pointer"
-        >
-          HOP CONNECTED GENRE <ArrowRight />
-        </button>
+        {/* Explore Hop + Queue Buttons */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={handleExploreHop}
+            className="brutal-btn bg-brutal-lime text-brutal-black text-base py-3 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            HOP GENRE <ArrowRight size={18} />
+          </button>
+          {onOpenDiscoverQueue && selectedGenre && (
+            <button
+              type="button"
+              onClick={() => onOpenDiscoverQueue(selectedGenre.id)}
+              className="brutal-btn bg-brutal-pink text-brutal-white text-base py-3 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              TRIAGE QUEUE <Compass size={18} />
+            </button>
+          )}
+        </div>
 
         {/* Genre Cards Grid */}
         <div className="grid grid-cols-2 gap-4">

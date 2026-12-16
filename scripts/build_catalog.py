@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Build the static catalog JSON (`web/data/catalog.json`) used by the GitHub Pages
-web explorer. Computes deterministic spring-layout coordinates from `neosearch.graph`
-and fetches fresh 30-second Deezer preview URLs for all 16 genres.
+Build the static catalog JSON (`frontend/public/data/catalog.json`) used by the GitHub Pages
+web explorer and Discover Queue. Computes deterministic spring-layout coordinates from
+`neosearch.graph` and fetches fresh 30-second Deezer preview URLs for all 16 genres.
 """
 
 from __future__ import annotations

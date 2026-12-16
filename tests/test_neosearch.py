@@ -1,7 +1,8 @@
-"""Unit and integration tests for Neosearch graph, cache, Deezer client, and FastAPI."""
+"""Unit and integration tests for Neosearch graph, cache, Deezer client, Discover Queue, and FastAPI."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,6 +12,8 @@ import api as api_module
 from neosearch.cache import TrackCache
 from neosearch.deezer import DeezerClient, build_fallback_tracks
 from neosearch.graph import build_edges, compute_force_layout, get_neighbors, load_genres
+from neosearch.scoring import build_m3u, build_xspf, score_track
+from neosearch.store import DiscoverStore
 
 
 def test_genres_catalog_is_symmetric_and_valid() -> None:
@@ -101,8 +104,91 @@ def test_deezer_client_handles_errors_none_fields_and_deduplicates() -> None:
     assert client.search_tracks("Synthwave") == []
 
 
-def test_fastapi_endpoints_and_fallback_source(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_score_track_and_playlist_exporters() -> None:
+    genres = load_genres()
+    synthwave = genres[0]
+    track = {
+        "id": "1",
+        "title": "Nightcall",
+        "artist": "Kavinsky",
+        "album": "OutRun",
+        "preview_url": "https://cdn.example/nightcall.mp3",
+        "duration_sec": 30,
+        "rank": 600000,
+    }
+    base_score, _ = score_track(track, synthwave, genres, approved_genre_ids=[])
+    boosted_score, reason = score_track(track, synthwave, genres, approved_genre_ids=[synthwave["id"]])
+    assert boosted_score > base_score
+    assert "Synthwave" in reason
+
+    m3u = build_m3u([track], title="Approved")
+    assert "#EXTM3U" in m3u
+    assert "Kavinsky - Nightcall" in m3u
+
+    xspf = build_xspf([track], title="Approved")
+    assert "<playlist" in xspf
+    assert "<creator>Kavinsky</creator>" in xspf
+
+
+def test_discover_store_decisions_blocklist_and_bulk(tmp_path: Path) -> None:
+    store = DiscoverStore(tmp_path / "discover.db")
+    inserted = store.upsert_recommendations(
+        [
+            {
+                "id": "rec-1",
+                "title": "Track One",
+                "artist": "Artist Alpha",
+                "genre_id": "0",
+                "genre_name": "Synthwave",
+                "score": 91,
+                "preview_url": "https://cdn.example/1.mp3",
+            },
+            {
+                "id": "rec-2",
+                "title": "Track Two",
+                "artist": "Artist Alpha",
+                "genre_id": "0",
+                "genre_name": "Synthwave",
+                "score": 52,
+                "preview_url": "https://cdn.example/2.mp3",
+            },
+            {
+                "id": "rec-3",
+                "title": "Track Three",
+                "artist": "Artist Beta",
+                "genre_id": "3",
+                "genre_name": "Industrial",
+                "score": 88,
+                "preview_url": "https://cdn.example/3.mp3",
+            },
+        ]
+    )
+    assert inserted == 3
+    assert store.get_counts()["pending"] == 3
+
+    # Block Artist Alpha -> blocks both rec-1 and rec-2
+    store.decide("rec-1", "block", "Not interested")
+    assert store.is_artist_blocked("Artist Alpha")
+    assert store.get_counts()["blocked"] == 2
+    assert store.get_counts()["pending"] == 1
+
+    # Bulk approve >= 85% approves rec-3
+    affected = store.bulk_decide("approve_above", 85)
+    assert affected == 1
+    assert store.get_counts()["approved"] == 1
+
+    # Unblocking restores blocked tracks to pending
+    assert store.unblock_artist("Artist Alpha")
+    assert not store.is_artist_blocked("Artist Alpha")
+    assert store.get_counts()["pending"] == 2
+
+
+def test_fastapi_endpoints_and_discover_queue(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     api_module.track_cache.clear()
+    monkeypatch.setattr(api_module, "store", DiscoverStore(tmp_path / "api_test.db"))
     monkeypatch.setattr(api_module.deezer, "search_tracks", lambda q, limit=20: [])
 
     client = TestClient(api_module.app)
@@ -122,6 +208,7 @@ def test_fastapi_endpoints_and_fallback_source(monkeypatch: pytest.MonkeyPatch) 
     assert len(r1.json()["tracks"]) == 5
 
     r2 = client.get("/api/genre/0/tracks?limit=5")
+    assert r2.status_code == 200
     assert r2.json()["source"] == "fallback"
 
     # Invalid limit & unknown genre return proper HTTP errors
@@ -137,3 +224,29 @@ def test_fastapi_endpoints_and_fallback_source(monkeypatch: pytest.MonkeyPatch) 
     sr = client.get("/api/search?q=Kavinsky&limit=3")
     assert sr.status_code == 200
     assert len(sr.json()["tracks"]) == 3
+
+    # Discover Queue auto-seeds and supports Approve / Reject / Bulk / Export
+    dq = client.get("/api/discover?status=pending")
+    assert dq.status_code == 200
+    items = dq.json()["items"]
+    assert len(items) > 0
+
+    first_id = items[0]["id"]
+    dec = client.post(
+        f"/api/discover/{first_id}/decision",
+        json={"action": "approve"},
+    )
+    assert dec.status_code == 200
+    assert dec.json()["item"]["status"] == "approved"
+
+    exp_m3u = client.get("/api/discover/export?format=m3u&status=approved")
+    assert exp_m3u.status_code == 200
+    assert "#EXTM3U" in exp_m3u.text
+
+    exp_xspf = client.get("/api/discover/export?format=xspf&status=approved")
+    assert exp_xspf.status_code == 200
+    assert "<playlist" in exp_xspf.text
+
+    status_resp = client.get("/api/integrations/status")
+    assert status_resp.status_code == 200
+    assert status_resp.json()["mode"] == "self-hosted"
