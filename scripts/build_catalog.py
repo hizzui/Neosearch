@@ -20,7 +20,7 @@ if str(BASE_DIR) not in sys.path:
 from neosearch.deezer import DeezerClient, build_fallback_tracks
 from neosearch.graph import build_edges, compute_force_layout, get_neighbors, load_genres
 
-OUT_PATH = BASE_DIR / "web" / "data" / "catalog.json"
+OUT_PATH = BASE_DIR / "frontend" / "public" / "data" / "catalog.json"
 
 
 def build_catalog(tracks_per_genre: int = 8) -> dict:

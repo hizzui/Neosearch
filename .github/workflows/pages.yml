@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "web/**"
+      - "frontend/**"
       - "data/genres.json"
       - "neosearch/**"
       - "scripts/build_catalog.py"
@@ -39,9 +39,23 @@ jobs:
       - name: Build genre graph & refresh Deezer previews
         run: python scripts/build_catalog.py
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Type-check and build frontend
+        working-directory: frontend
+        env:
+          VITE_BASE_PATH: /Neosearch/
+        run: npm run build
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: frontend/dist
 
   deploy:
     environment:
