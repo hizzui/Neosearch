@@ -1,0 +1,2 @@
+# Treat static web client as vendored so repository language reflects the Python backend/API
+frontend/** linguist-vendored
